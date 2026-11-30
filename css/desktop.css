@@ -96,13 +96,16 @@ body {
   min-height: 6rem;
   padding: 0.6rem;
   font-family: var(--font-mono);
-  text-transform: lowercase;
   color: var(--text-dim);
 }
 
 .terminal-commands {
+  height: 12.5rem;
   overflow-y: auto;
   font-size: var(--text-sm);
+  line-height: 1.5;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 .terminal-line {
@@ -113,17 +116,6 @@ body {
 .terminal-line::before {
   content: "> ";
   color: var(--accent);
-}
-
-.terminal-line:last-child::after {
-  content: "";
-  display: inline-block;
-  width: 0.55em;
-  height: 1em;
-  margin-left: 2px;
-  vertical-align: text-bottom;
-  background: var(--accent);
-  animation: blink 1s steps(2, jump-none) infinite;
 }
 
 .calculator {
@@ -139,8 +131,9 @@ body {
   border-radius: var(--radius-sm);
   background: rgb(0 0 0 / 0.45);
   color: var(--accent);
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
+  font-family: var(--font-dot);
+  font-weight: 800;
+  font-size: 2.1rem;
   text-align: right;
   pointer-events: none;
 }
@@ -157,7 +150,8 @@ body {
   border-radius: var(--radius-sm);
   background: rgb(255 255 255 / 0.05);
   color: var(--text);
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
+  font-weight: 600;
   font-size: var(--text-md);
   cursor: pointer;
   transition:
@@ -181,85 +175,6 @@ body {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
-}
-
-.desktop-app-icons {
-  position: absolute;
-  top: 2rem;
-  left: 2rem;
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  grid-template-rows: repeat(2, 1fr);
-  grid-auto-flow: column;
-  gap: 1.5rem;
-}
-
-.app-icons {
-  position: absolute;
-  top: 2rem;
-  right: 2rem;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 1.5rem;
-}
-
-.app-icon {
-  --tile: 3.75rem;
-  position: relative;
-  width: 5rem;
-  color: var(--text-dim);
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.app-icon__tile {
-  width: 3.75rem;
-  height: 3.75rem;
-  font-size: 1.5rem;
-  color: var(--text);
-}
-
-.app-icon:hover .app-icon__tile {
-  color: var(--accent);
-}
-
-.app-icon span {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-xs);
-}
-
-.app-icon:hover span {
-  color: var(--text);
-}
-
-#taskBar {
-  position: absolute;
-  bottom: 0;
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-  padding: 0.6rem 1rem;
-  border-top: var(--stroke) solid var(--line);
-  background: rgb(0 0 0 / 0.45);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  font-family: var(--font-display);
-  font-size: var(--text-sm);
-  letter-spacing: 0.08em;
-  color: var(--text-dim);
-}
-
-#taskBarItems,
-#taskBarItemsRight {
-  display: flex;
-  gap: 0.75rem;
-}
-
-#taskBarItemsRight {
-  color: var(--text-muted);
 }
 
 .music-player {
@@ -392,7 +307,7 @@ body {
   flex-direction: column;
   align-items: center;
   padding: 1rem;
-  background: var(--accent-soft);
+  background: none;
 }
 
 .cookie-counter {
@@ -533,25 +448,149 @@ body {
   }
 }
 
-.app-icon--disabled {
-  cursor: not-allowed;
+.window::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  bottom: 9px;
+  width: 22px;
+  height: 7px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--accent) 0 2px,
+    transparent 2px 6px
+  );
+  opacity: 0.75;
+  pointer-events: none;
 }
 
-.app-icon--disabled .app-icon__tile,
-.app-icon--disabled span {
-  opacity: 0.4;
+#buttonEquals,
+#playButton {
+  border-color: var(--accent);
+  background: transparent;
+  color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
 }
 
-.app-icon--disabled:hover .app-icon__tile {
+@keyframes cursor {
+  0%,
+  58% {
+    opacity: 1;
+  }
+  59%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.calc-button:hover {
+  animation: fontswap 0.5s steps(1) forwards;
+}
+
+.term-line {
+  margin-bottom: 0.1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.term-prompt {
+  color: var(--accent);
+}
+
+.term-text {
   color: var(--text);
-  transform: none;
 }
 
-.app-icon--disabled:hover span {
+.term-out {
   color: var(--text-dim);
 }
 
-.app-icon .dnd {
-  top: -0.3rem;
-  left: calc(50% + var(--tile) / 2 - 0.65rem);
+.term-dim {
+  color: var(--text-muted);
+}
+
+.term-input {
+  display: flex;
+  gap: 1ch;
+  align-items: baseline;
+  cursor: text;
+}
+
+.term-field {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  caret-color: var(--accent);
+  caret-shape: block;
+  user-select: text;
+}
+
+.app-dock {
+  position: absolute;
+  top: 2rem;
+  right: 2rem;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(2, 5rem);
+  gap: 1.1rem 1rem;
+  padding: 1.25rem 1.35rem 1.1rem;
+  border-radius: 30px;
+}
+
+.app-icon {
+  display: grid;
+  justify-items: center;
+  gap: 0.45rem;
+  width: 5rem;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.app-icon__tile {
+  display: grid;
+  place-content: center;
+  width: 3.75rem;
+  height: 3.75rem;
+  border-radius: 16px;
+  font-size: 1.5rem;
+  color: var(--text);
+}
+
+.app-icon__tile :where(i[class*="fa-"]) {
+  color: inherit;
+}
+
+.app-icon span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.app-icon:hover span {
+  color: var(--text);
+}
+
+.app-icon.is-open span::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 0.45em;
+  vertical-align: 1px;
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent-glow);
+}
+
+.window {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
