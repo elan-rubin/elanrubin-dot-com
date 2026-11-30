@@ -334,11 +334,7 @@ function arrangeWindows() {
   const pad = 32;
   const gap = 20;
   const dock = document.querySelector(".app-dock");
-  const columns = [
-    ["Slideshow", "Terminal"],
-    ["Notepad", "Calculator"],
-    ["Playlist"],
-  ];
+  const columns = [["Slideshow"], ["Notepad", "Calculator"], ["Playlist"]];
   const widths = columns.map((names) =>
     Math.max(
       0,
@@ -352,7 +348,9 @@ function arrangeWindows() {
   );
   const dockBottom = dock ? dock.offsetTop + dock.offsetHeight + gap : pad;
   const xs = [pad, x2, x3];
-  const starts = [pad, pad, dockBottom];
+  const term = document.getElementById("terminalCommands");
+  const termBottom = term ? term.offsetTop + term.offsetHeight + gap : pad;
+  const starts = [termBottom, pad, dockBottom];
 
   columns.forEach((names, column) => {
     let y = starts[column];
