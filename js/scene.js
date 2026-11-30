@@ -1,3 +1,5 @@
+import { MESHES } from "./shapes.js";
+
 const MAX = 24;
 const OVERLAP_LIMIT = 0.4;
 const NODE_SPACING = 150;
@@ -18,12 +20,6 @@ const SLOTS = [
     base: 0.17,
     amp: 0.62,
     T: 17,
-    ks: [
-      [8, 3.2],
-      [4, 1.6],
-      [5, 1.2],
-    ],
-    tw: [0, 0, 2.6],
     spin: 0.05,
   },
   {
@@ -37,12 +33,6 @@ const SLOTS = [
     base: 0.13,
     amp: 0.7,
     T: 13,
-    ks: [
-      [6, 2.4],
-      [12, 5],
-      [10, 3.8],
-    ],
-    tw: [1.2, 0, 0],
     spin: -0.04,
   },
   {
@@ -56,12 +46,6 @@ const SLOTS = [
     base: 0.2,
     amp: 0.55,
     T: 21,
-    ks: [
-      [5, 1.2],
-      [8, 2.8],
-      [4, 1.8],
-    ],
-    tw: [2, 0.8, 0],
     spin: 0.03,
   },
   {
@@ -75,12 +59,6 @@ const SLOTS = [
     base: 0.09,
     amp: 0.8,
     T: 11,
-    ks: [
-      [4, 1.5],
-      [6, 2],
-      [9, 3.5],
-    ],
-    tw: [0, 3, 1],
     spin: -0.06,
   },
 ];
@@ -148,8 +126,8 @@ uniform vec4 uProp[${MAX}];
 uniform vec4 uTint[${MAX}];
 uniform vec4 uForm[4];
 uniform vec4 uShape[4];
-uniform vec4 uVar[12];
 uniform sampler2D uWeb;
+uniform sampler2D uMesh;
 out vec4 outColor;
 
 const vec3 ACC = vec3(0.38, 0.92, 0.45);
@@ -194,27 +172,17 @@ vec4 web(vec2 p, float soft) {
 }
 
 float starForm(vec2 p, vec2 c, float R, float twist, float phase, int slot) {
-  vec2 d = p - c;
-  float r = length(d);
-  if (r > R * 1.3) return 0.0;
-  float th = atan(d.y, d.x) + phase + twist * r / R;
-  float lobe = 0.0;
-  for (int j = 0; j < 3; j++) {
-    vec4 v = uVar[slot * 3 + j];
-    lobe += v.z * pow(abs(cos(v.x * 0.5 * th)), v.y);
-  }
-  float Rt = R * (0.36 + 0.64 * lobe) * (1.0 + 0.07 * sin(uTime * 0.6 + th * 3.0));
-  float u = r / Rt;
-  if (u >= 1.0) return 0.0;
-  float h = sqrt(1.0 - u * u);
-  vec3 n = normalize(vec3(d / Rt, h * 1.25));
-  float lit = clamp(dot(n, normalize(vec3(-0.5, -0.6, 0.65))) * 0.85 + 0.18, 0.0, 1.0);
-  lit += pow(max(dot(n, normalize(vec3(-0.3, -0.4, 0.86))), 0.0), 16.0) * 0.55;
+  vec2 d = (p - c) / (R * 1.15);
+  if (max(abs(d.x), abs(d.y)) >= 1.0) return 0.0;
+  vec2 uv = d * 0.5 + 0.5;
+  vec2 a = vec2((float(slot) + uv.x) / 4.0, uv.y * 0.5);
+  vec4 s = mix(texture(uMesh, a), texture(uMesh, a + vec2(0.0, 0.5)), uShape[slot].y);
+  if (s.a < 0.5) return 0.0;
+  float lit = clamp(s.r / s.a, 0.0, 1.0);
   vec2 g = mat2(0.7071, -0.7071, 0.7071, 0.7071) * p / 6.5;
   float dist = length(fract(g) - 0.5);
-  float rad = sqrt(clamp(lit, 0.0, 1.0)) * 0.56;
-  float dotm = 1.0 - smoothstep(rad - 0.1, rad + 0.04, dist);
-  return dotm * smoothstep(1.0, 0.93, u);
+  float rad = sqrt(lit) * 0.56;
+  return 1.0 - smoothstep(rad - 0.1, rad + 0.04, dist);
 }
 
 vec3 base(vec2 p, float soft) {
@@ -426,8 +394,8 @@ function start(root) {
   const uTint = u("uTint");
   const uForm = u("uForm");
   const uShape = u("uShape");
-  const uVar = u("uVar");
   gl.uniform1i(u("uWeb"), 0);
+  gl.uniform1i(u("uMesh"), 1);
 
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -439,6 +407,116 @@ function start(root) {
 
   const webCanvas = document.createElement("canvas");
   const ctx = webCanvas.getContext("2d");
+
+  const CELL = 96;
+  const meshCanvas = document.createElement("canvas");
+  meshCanvas.width = CELL * 4;
+  meshCanvas.height = CELL * 2;
+  const mctx = meshCanvas.getContext("2d");
+  const meshTexture = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, meshTexture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    gl.RGBA,
+    gl.RGBA,
+    gl.UNSIGNED_BYTE,
+    meshCanvas,
+  );
+  gl.activeTexture(gl.TEXTURE0);
+  let meshTick = 0;
+
+  const drawMesh = (mesh, cx, cy, t, seed) => {
+    const yaw = t * 0.31 + seed;
+    const pitch = t * 0.23 + seed * 1.7;
+    const roll = t * 0.17 + seed * 0.6;
+    const cy1 = Math.cos(yaw);
+    const sy1 = Math.sin(yaw);
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+    const cr = Math.cos(roll);
+    const sr = Math.sin(roll);
+    const tris = [];
+    for (let i = 0; i < mesh.length; i += 9) {
+      const pts = [];
+      for (let k = 0; k < 3; k++) {
+        let x = mesh[i + k * 3];
+        let y = mesh[i + k * 3 + 1];
+        let z = mesh[i + k * 3 + 2];
+        [x, z] = [x * cy1 + z * sy1, -x * sy1 + z * cy1];
+        [y, z] = [y * cp - z * sp, y * sp + z * cp];
+        [x, y] = [x * cr - y * sr, x * sr + y * cr];
+        pts.push([x, y, z]);
+      }
+      const ux = pts[1][0] - pts[0][0];
+      const uy = pts[1][1] - pts[0][1];
+      const uz = pts[1][2] - pts[0][2];
+      const vx = pts[2][0] - pts[0][0];
+      const vy = pts[2][1] - pts[0][1];
+      const vz = pts[2][2] - pts[0][2];
+      let nx = uy * vz - uz * vy;
+      let ny = uz * vx - ux * vz;
+      let nz = ux * vy - uy * vx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      const flip = nz < 0 ? -1 : 1;
+      nx = (nx / len) * flip;
+      ny = (ny / len) * flip;
+      nz = (nz / len) * flip;
+      const light = nx * -0.45 + ny * 0.55 + nz * 0.7;
+      tris.push({
+        pts,
+        depth: pts[0][2] + pts[1][2] + pts[2][2],
+        lit: clamp(0.12 + Math.max(light, 0) * 0.95, 0, 1),
+      });
+    }
+    tris.sort((a, b) => a.depth - b.depth);
+    const scale = CELL * 0.4;
+    tris.forEach((tri) => {
+      const v = Math.round(tri.lit * 255);
+      const color = `rgb(${v} ${v} ${v})`;
+      mctx.fillStyle = color;
+      mctx.strokeStyle = color;
+      mctx.lineWidth = 0.8;
+      mctx.beginPath();
+      tri.pts.forEach(([x, y], k) => {
+        const px = cx + x * scale;
+        const py = cy - y * scale;
+        if (k === 0) mctx.moveTo(px, py);
+        else mctx.lineTo(px, py);
+      });
+      mctx.closePath();
+      mctx.fill();
+      mctx.stroke();
+    });
+  };
+
+  const meshFrame = (t) => {
+    mctx.clearRect(0, 0, meshCanvas.width, meshCanvas.height);
+    SLOTS.forEach((slot, i) => {
+      const n = Math.floor(t / slot.T);
+      const a = MESHES[(i * 3 + n) % MESHES.length];
+      const b = MESHES[(i * 3 + n + 1) % MESHES.length];
+      const cx = i * CELL + CELL / 2;
+      drawMesh(a, cx, CELL / 2, t * (1 + slot.spin * 3), i * 1.3);
+      drawMesh(b, cx, CELL * 1.5, t * (1 + slot.spin * 3), i * 1.3);
+    });
+    gl.activeTexture(gl.TEXTURE1);
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      meshCanvas,
+    );
+    gl.activeTexture(gl.TEXTURE0);
+  };
 
   root.prepend(canvas);
   document.documentElement.classList.add("gl");
@@ -537,7 +615,6 @@ function start(root) {
   const tints = new Float32Array(MAX * 4);
   const formData = new Float32Array(16);
   const shapeData = new Float32Array(16);
-  const varData = new Float32Array(48);
   const stiff = calm ? 900 : 280;
   const damp = calm ? 60 : 26;
   const sStiff = calm ? 900 : 320;
@@ -776,27 +853,19 @@ function start(root) {
   const shapeUniforms = (now) => {
     const t = now / 1000;
     const span = Math.min(innerWidth, innerHeight);
+    if (meshTick++ % 2 === 0) meshFrame(t);
     SLOTS.forEach((slot, i) => {
       const x = 0.5 + slot.ax * Math.sin(t * slot.fx + slot.px);
       const y = 0.5 + slot.ay * Math.sin(t * slot.fy + slot.py);
       const r =
         span * slot.base * (1 + slot.amp * Math.sin(t * slot.sr + slot.px * 2));
-      const weights = slot.ks.map(
-        (_, j) =>
-          (0.5 + 0.5 * Math.cos(2 * Math.PI * (t / slot.T - j / 3))) ** 2,
-      );
-      const total = weights.reduce((a, b) => a + b, 0) || 1;
-      let twist = 0;
-      slot.ks.forEach(([k, sharp], j) => {
-        const w = weights[j] / total;
-        twist += w * slot.tw[j];
-        varData.set([k, sharp, w, 0], (i * 3 + j) * 4);
-      });
       formData.set(
         [x * innerWidth, y * innerHeight, Math.max(r, 0), t * slot.spin],
         i * 4,
       );
-      shapeData.set([twist, 0, 0, 1], i * 4);
+      const u = (t / slot.T) % 1;
+      const k = clamp((u - 0.7) / 0.3, 0, 1);
+      shapeData.set([0, k * k * (3 - 2 * k), 0, 1], i * 4);
     });
   };
 
@@ -1061,7 +1130,6 @@ function start(root) {
     shapeUniforms(now);
     gl.uniform4fv(uForm, formData);
     gl.uniform4fv(uShape, shapeData);
-    gl.uniform4fv(uVar, varData);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     requestAnimationFrame(frame);
   };
