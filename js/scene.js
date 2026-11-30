@@ -6,6 +6,29 @@ const DEV_K = 2;
 const GLOW_RANGE = 130;
 const TILE_L = 0.37;
 const TILE_MAX_C = 0.085;
+const HOLD = 16;
+const MORPH = 7;
+const BUDGET = 1250000;
+const CONFIGS = [
+  [
+    { x: 0.64, y: 0.2, r: 0.2, k: 8, sharp: 3.2, twist: 0 },
+    { x: 0.5, y: 0.8, r: 0.17, k: 4, sharp: 1.6, twist: 0 },
+    { x: 0.93, y: 0.5, r: 0.15, k: 5, sharp: 1.2, twist: 2.6 },
+  ],
+  [
+    { x: 0.82, y: 0.78, r: 0.3, k: 6, sharp: 2.4, twist: 1.2 },
+    { x: 0.18, y: 0.52, r: 0.1, k: 4, sharp: 1.8, twist: 0 },
+    { x: 0.55, y: 0.12, r: 0.07, k: 12, sharp: 5, twist: 0 },
+    { x: 0.97, y: 0.1, r: 0.12, k: 5, sharp: 1.2, twist: 2 },
+  ],
+  [{ x: 0.52, y: 0.5, r: 0.36, k: 10, sharp: 3.8, twist: 0 }],
+  [
+    { x: 0.12, y: 0.88, r: 0.22, k: 4, sharp: 1.5, twist: 0 },
+    { x: 0.7, y: 0.6, r: 0.12, k: 8, sharp: 2.8, twist: 0.8 },
+    { x: 0.36, y: 0.1, r: 0.16, k: 5, sharp: 1.3, twist: 3 },
+    { x: 0.9, y: 0.9, r: 0.08, k: 6, sharp: 2, twist: 0 },
+  ],
+];
 const KIND = { glass: 0, matte: 1, tile: 2, dock: 3 };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -67,6 +90,8 @@ uniform int uCount;
 uniform vec4 uBox[${MAX}];
 uniform vec4 uProp[${MAX}];
 uniform vec4 uTint[${MAX}];
+uniform vec4 uForm[8];
+uniform vec4 uShape[8];
 uniform sampler2D uWeb;
 out vec4 outColor;
 
@@ -143,11 +168,12 @@ vec3 base(vec2 p, float soft) {
   float dotp = 1.0 - smoothstep(0.7, 1.4, length(g));
   c += vec3(0.05) * dotp * (1.0 - soft * 0.6);
 
-  float t = uTime * 0.05;
   float f = 0.0;
-  f += starForm(p, uVP * vec2(0.64 + 0.04 * sin(t), 0.2 + 0.03 * cos(t * 1.3)), s * 0.2, 8.0, 3.2, 0.0, t);
-  f += starForm(p, uVP * vec2(0.5 + 0.05 * cos(t * 0.8), 0.78 + 0.03 * sin(t)), s * 0.17, 4.0, 1.6, 0.0, -t * 0.7);
-  f += starForm(p, uVP * vec2(0.93, 0.5 + 0.06 * sin(t * 0.9)), s * 0.15, 5.0, 1.2, 2.6, t * 0.5);
+  for (int k = 0; k < 8; k++) {
+    if (uShape[k].w < 0.01 || uForm[k].z < 2.0) continue;
+    f += uShape[k].w * starForm(p, uForm[k].xy, uForm[k].z, uShape[k].x, uShape[k].y, uShape[k].z, uForm[k].w);
+  }
+  f = min(f, 1.0);
   c += vec3(0.78, 0.84, 0.8) * f * 0.5 * (1.0 - soft * 0.45);
 
   vec4 wv = web(pr, soft);
@@ -201,6 +227,8 @@ void main() {
   for (int i = 0; i < ${MAX}; i++) {
     if (i >= uCount) break;
     vec4 pr = uProp[i];
+    vec2 ad = abs(p - uBox[i].xy) - uBox[i].zw;
+    if (max(ad.x, ad.y) > 64.0) continue;
     float d = sdItem(p, i);
     float tile = step(1.5, pr.y) * step(pr.y, 2.5);
     float sh = smoothstep(34.0, -6.0, sdItem(p - vec2(0.0, 12.0), i)) * 0.5 * pr.w * (1.0 - tile);
@@ -313,6 +341,8 @@ function start(root) {
   const uBox = u("uBox");
   const uProp = u("uProp");
   const uTint = u("uTint");
+  const uForm = u("uForm");
+  const uShape = u("uShape");
   gl.uniform1i(u("uWeb"), 0);
 
   const texture = gl.createTexture();
@@ -330,11 +360,17 @@ function start(root) {
   document.documentElement.classList.add("gl");
 
   let quality = 1;
+  let ceiling = 1;
+  let lastDrop = 0;
+  let goodFrames = 0;
+  let texW = 0;
+  let texH = 0;
   let needSettle = true;
   let web = scatter(innerWidth, innerHeight);
   const webScale = 0.6;
   const resize = () => {
-    const dpr = Math.min(devicePixelRatio || 1, 1.5) * quality;
+    const fit = Math.sqrt(BUDGET / (innerWidth * innerHeight));
+    const dpr = clamp(fit, 0.6, Math.min(devicePixelRatio || 1, 1.5)) * quality;
     canvas.width = Math.round(innerWidth * dpr);
     canvas.height = Math.round(innerHeight * dpr);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -359,7 +395,9 @@ function start(root) {
     }
   });
 
-  document.addEventListener("site:window", () => (needSettle = true));
+  document.addEventListener("site:window", (event) => {
+    if (event.detail.action === "open") needSettle = true;
+  });
   document.addEventListener("site:move", () => (needSettle = true));
 
   const items = [
@@ -413,6 +451,8 @@ function start(root) {
   const boxes = new Float32Array(MAX * 4);
   const props = new Float32Array(MAX * 4);
   const tints = new Float32Array(MAX * 4);
+  const formData = new Float32Array(32);
+  const shapeData = new Float32Array(32);
   const stiff = calm ? 900 : 280;
   const damp = calm ? 60 : 26;
   const sStiff = calm ? 900 : 320;
@@ -535,14 +575,28 @@ function start(root) {
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.RGBA,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      webCanvas,
-    );
+    if (texW !== webCanvas.width || texH !== webCanvas.height) {
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        webCanvas,
+      );
+      texW = webCanvas.width;
+      texH = webCanvas.height;
+    } else {
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        0,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        webCanvas,
+      );
+    }
   };
 
   const settle = (windows) => {
@@ -553,6 +607,8 @@ function start(root) {
         z: Number(item.el.style.zIndex) || 0,
         x: item.el.offsetLeft,
         y: item.el.offsetTop,
+        x0: item.el.offsetLeft,
+        y0: item.el.offsetTop,
         w: item.el.offsetWidth,
         h: item.el.offsetHeight,
       }))
@@ -612,6 +668,8 @@ function start(root) {
     }
 
     stack.forEach((win) => {
+      win.x = clamp(win.x, win.x0 - 180, win.x0 + 180);
+      win.y = clamp(win.y, win.y0 - 180, win.y0 + 180);
       const dx = win.x - win.item.el.offsetLeft;
       const dy = win.y - win.item.el.offsetTop;
       if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
@@ -630,20 +688,64 @@ function start(root) {
   let tick = 0;
   let fastFrames = 0;
 
+  const smooth = (v) => {
+    const c = clamp(v, 0, 1);
+    return c * c * (3 - 2 * c);
+  };
+
+  const shapeUniforms = (now) => {
+    const t = now / 1000;
+    const period = HOLD + MORPH;
+    const i = Math.floor(t / period) % CONFIGS.length;
+    const j = (i + 1) % CONFIGS.length;
+    const ph = t % period;
+    const u = ph < HOLD ? 0 : smooth((ph - HOLD) / MORPH);
+    const span = Math.min(innerWidth, innerHeight);
+    for (let slot = 0; slot < 4; slot++) {
+      const a = CONFIGS[i][slot];
+      const b = CONFIGS[j][slot];
+      const from = a ?? { ...b, r: 0 };
+      const to = b ?? { ...a, r: 0 };
+      const x =
+        from.x + (to.x - from.x) * u + 0.03 * Math.sin(t * 0.05 + slot * 2);
+      const y = from.y + (to.y - from.y) * u + 0.03 * Math.cos(t * 0.04 + slot);
+      const r = from.r + (to.r - from.r) * u;
+      const spin = t * 0.05 * (slot % 2 ? -0.7 : 1);
+      [
+        [from, a ? 1 - u : 0, 0],
+        [to, b ? u : 0, 1],
+      ].forEach(([form, weight, side]) => {
+        const n = (slot * 2 + side) * 4;
+        formData.set([x * innerWidth, y * innerHeight, r * span, spin], n);
+        shapeData.set([form.k, form.sharp, form.twist, weight], n);
+      });
+    }
+  };
+
+  let lastFrame = 0;
   const frame = (now) => {
+    if (now - lastFrame < 12) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    lastFrame = now;
     const raw = now - last;
     const dt = clamp(raw / 1000, 0, 1 / 40);
     last = now;
-    avg = avg * 0.94 + raw * 0.06;
-    if (++tick % 40 === 0) {
-      if (avg > 24 && quality > 0.5) {
-        quality = Math.max(0.5, quality - 0.125);
+    avg = avg * 0.94 + clamp(raw, 0, 40) * 0.06;
+    if (++tick % 20 === 0) {
+      if (avg > 22.5 && quality > 0.5) {
+        quality = Math.max(0.5, quality - 0.1);
+        ceiling = quality;
+        lastDrop = now;
+        goodFrames = 0;
         resize();
-        fastFrames = 0;
-      } else if (avg < 17.6 && quality < 1 && ++fastFrames > 6) {
-        quality = Math.min(1, quality + 0.0625);
+      } else if (now - lastDrop > 20000 && ceiling < 1) {
+        ceiling = Math.min(1, ceiling + 0.1);
+      } else if (avg < 17.5 && quality < ceiling && ++goodFrames > 12) {
+        quality = Math.min(ceiling, quality + 0.05);
+        goodFrames = 0;
         resize();
-        fastFrames = 0;
       }
     }
 
@@ -678,8 +780,8 @@ function start(root) {
         return;
       }
       const t = item.target;
-      t.fx += (t.x - t.fx) * Math.min(1, dt * 5);
-      t.fy += (t.y - t.fy) * Math.min(1, dt * 5);
+      t.fx += (t.x - t.fx) * Math.min(1, dt * 3.5);
+      t.fy += (t.y - t.fy) * Math.min(1, dt * 3.5);
       item.el.style.left = `${t.fx}px`;
       item.el.style.top = `${t.fy}px`;
       if (Math.abs(t.x - t.fx) < 0.4 && Math.abs(t.y - t.fy) < 0.4) {
@@ -723,10 +825,38 @@ function start(root) {
       item.s = clamp(item.s + item.vs * dt, 0.5, 1.4);
       item.alpha +=
         ((item.closing ? 0 : 1) - item.alpha) * Math.min(1, dt * 10);
+      const still =
+        targetScale === 1 &&
+        Math.abs(item.x - item.cx) < 0.03 &&
+        Math.abs(item.y - item.cy) < 0.03 &&
+        Math.abs(item.vx) < 1 &&
+        Math.abs(item.vy) < 1 &&
+        Math.abs(item.s - 1) < 0.002 &&
+        Math.abs(item.vs) < 0.05;
+      if (still) {
+        item.x = item.cx;
+        item.y = item.cy;
+        item.vx = item.vy = 0;
+        item.s = 1;
+        item.vs = 0;
+      }
+      if (!item.closing && 1 - item.alpha < 0.004) item.alpha = 1;
       item.dx = item.x - item.cx;
       item.dy = item.y - item.cy;
-      item.el.style.transform = `translate(${item.dx}px, ${item.dy}px) scale(${item.s})`;
-      if (item.isWindow) item.el.style.opacity = item.alpha.toFixed(3);
+      const tf = still
+        ? ""
+        : `translate(${item.dx}px, ${item.dy}px) scale(${item.s})`;
+      if (tf !== item.tf) {
+        item.el.style.transform = tf;
+        item.tf = tf;
+      }
+      if (item.isWindow) {
+        const op = item.alpha === 1 ? "" : item.alpha.toFixed(3);
+        if (op !== item.op) {
+          item.el.style.opacity = op;
+          item.op = op;
+        }
+      }
       item.box =
         item.alpha < 0.01
           ? null
@@ -821,6 +951,9 @@ function start(root) {
     gl.uniform4fv(uBox, boxes);
     gl.uniform4fv(uProp, props);
     gl.uniform4fv(uTint, tints);
+    shapeUniforms(now);
+    gl.uniform4fv(uForm, formData);
+    gl.uniform4fv(uShape, shapeData);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     requestAnimationFrame(frame);
   };

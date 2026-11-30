@@ -156,11 +156,12 @@ function build(root) {
 
   const show = (index, source) => {
     current = (index + slides.length) % slides.length;
-    track.style.transform = `translateX(calc(${-current} * (100% + var(--slide-gap))))`;
     dots.querySelectorAll(".slide-dot").forEach((dot, i) => {
       dot.classList.toggle("is-on", i === current);
     });
     track.querySelectorAll(".capsule").forEach((card, i) => {
+      card.classList.toggle("is-on", i === current);
+      card.classList.toggle("is-before", i < current);
       card.tabIndex = i === current ? 0 : -1;
       card.setAttribute("aria-hidden", i === current ? "false" : "true");
     });

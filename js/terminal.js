@@ -100,13 +100,9 @@ function start() {
 
   const commands = {
     help: () => [
-      "GNU bash, version 5.2.26(1)-release",
-      "commands:",
-      "  ls  cat  pwd  whoami  hostname  uname  uptime  date  echo  clear  history",
-      "  ps  neofetch  open <app>  close <app>  focus <app>  xdg-open <link>",
-      "  playerctl play|pause|next|previous|status",
-      "apps: " + APPS.join("  "),
-      "links: " + Object.keys(LINKS).join("  "),
+      "ls  cat  date  whoami  clear  open <app>  close <app>  xdg-open <link>  playerctl",
+      "apps: " + APPS.join(" "),
+      "links: " + Object.keys(LINKS).join(" "),
     ],
     ls: (args) =>
       args[0] === "apps" || args[0] === "/usr/share/applications"
@@ -286,149 +282,66 @@ function start() {
     setTimeout(() => field.focus({ preventScroll: true }), 0),
   );
 
-  const now = new Date();
-  line(
-    `Linux ${HOST} 6.12.0-site #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux`,
-    "term-dim",
-  );
-  line(
-    `Last login: ${now.toDateString()} ${now.toTimeString().slice(0, 8)} on tty1`,
-    "term-dim",
-  );
-  log("cat /etc/motd", [
-    "welcome. type 'help' for commands, or just click around.",
-  ]);
+  line("type 'help' for commands", "term-dim");
 
   const title = (name) => name.toLowerCase();
   const on = (type, fn) =>
     document.addEventListener(`site:${type}`, (event) => fn(event.detail));
+  const trackName = () =>
+    document
+      .querySelector(".playlist-item.active")
+      ?.textContent.replace(/^\d+\s*/, "")
+      .trim() ?? "";
 
   on("window", ({ name, action, silent }) => {
-    if (silent) return;
-    const n = title(name);
-    const pid = PIDS[n] ?? 9000;
-    if (action === "open")
-      log(`systemctl --user start ${n}.service`, [
-        `[  OK  ] Started ${n}.service (pid ${pid})`,
-      ]);
-    else if (action === "close")
-      log(`systemctl --user stop ${n}.service`, [
-        `[  OK  ] Stopped ${n}.service`,
-      ]);
-    else if (action === "focus") log(`wmctrl -a "${n}"`);
+    if (silent || (action !== "open" && action !== "close")) return;
+    log(`${action} ${title(name)}`);
   });
-  on("move", ({ name, x, y }) =>
-    log(`xdotool search --name "${title(name)}" windowmove ${x} ${y}`),
-  );
-  on("displace", ({ name, pct }) =>
-    log(`wm-tile --avoid-overlap "${title(name)}"`, [
-      `overlap ${pct}% exceeds 40%, window slid clear`,
-    ]),
-  );
-  on("slide", ({ index, total, title: t, meta }) =>
-    log(`slideshow --goto ${index + 1}/${total}`, [
-      `${t.toLowerCase()}  ${meta}`,
-    ]),
-  );
   on("calc", ({ expr, result, error }) =>
-    log(
-      `echo "${expr}" | bc -l`,
-      error ? ["(standard_in) 1: syntax error"] : [result],
-    ),
+    log(`calc ${expr}`, error ? ["error"] : [result]),
   );
 
   document.addEventListener("click", (event) => {
     const el = event.target;
     const link = el.closest("a[href^='http']");
     if (link) {
-      log(`xdg-open ${link.href}`);
+      log(`xdg-open ${new URL(link.href).hostname.replace(/^www\./, "")}`);
       return;
     }
     if (el.closest("[aria-disabled='true']")) {
-      log("mail --check", [
-        "mail: no mailbox configured (address coming soon)",
-      ]);
-      return;
-    }
-    if (el.closest("#cookieButton")) {
-      cookieBurst.count++;
-      clearTimeout(cookieBurst.timer);
-      cookieBurst.timer = setTimeout(() => {
-        const total =
-          document.getElementById("cookieCount")?.textContent ?? "?";
-        log(`./clicker --click x${cookieBurst.count}`, [`cookies: ${total}`]);
-        cookieBurst.count = 0;
-      }, 700);
+      log("mail", ["no address yet"]);
       return;
     }
     const upgrade = el.closest(".upgrade-button");
     if (upgrade) {
       const name =
         upgrade.id === "autoUpgrade" ? "auto-cookie" : "better-clicking";
-      setTimeout(
-        () =>
-          log(`./clicker --buy ${name}`, [
-            `cookies: ${document.getElementById("cookieCount")?.textContent ?? "?"}`,
-          ]),
-        0,
-      );
+      setTimeout(() => log(`clicker buy ${name}`), 0);
       return;
     }
-    const item = el.closest(".playlist-item");
-    if (item) {
-      const track = item.textContent.replace(/^\d+\s*/, "").trim();
-      log(
-        `mpv --playlist-start=${[...item.parentElement.children].indexOf(item)} playlist.m3u`,
-        [`Playing: ${track}`],
-      );
+    if (el.closest(".playlist-item")) {
+      setTimeout(() => log("playerctl play", [trackName()]), 60);
       return;
     }
     if (el.closest("#playButton")) {
       setTimeout(() => {
         const audio = document.getElementById("audioPlayer");
-        const active = document
-          .querySelector(".playlist-item.active")
-          ?.textContent.replace(/^\d+\s*/, "")
-          .trim();
         log(
           audio?.paused ? "playerctl pause" : "playerctl play",
-          audio?.paused ? [] : [`Now playing: ${active ?? "unknown"}`],
+          audio?.paused ? [] : [trackName()],
         );
       }, 60);
       return;
     }
     if (el.closest("#nextButton") || el.closest("#prevButton")) {
-      const forward = Boolean(el.closest("#nextButton"));
-      setTimeout(() => {
-        const active = document
-          .querySelector(".playlist-item.active")
-          ?.textContent.replace(/^\d+\s*/, "")
-          .trim();
-        log(forward ? "playerctl next" : "playerctl previous", [
-          `Now playing: ${active ?? "unknown"}`,
-        ]);
-      }, 60);
-      return;
-    }
-    if (el.closest("#progressContainer")) {
-      const audio = document.getElementById("audioPlayer");
+      const next = Boolean(el.closest("#nextButton"));
       setTimeout(
-        () => log(`playerctl position ${Math.round(audio?.currentTime ?? 0)}`),
-        0,
+        () =>
+          log(next ? "playerctl next" : "playerctl previous", [trackName()]),
+        60,
       );
-      return;
-    }
-    if (el.closest("#desktopSection") && !el.closest(".window")) {
-      log(`xev -event button`, [
-        `ButtonPress  root x=${Math.round(event.clientX)} y=${Math.round(event.clientY)}`,
-      ]);
     }
   });
-
-  const audio = document.getElementById("audioPlayer");
-  audio?.addEventListener("ended", () =>
-    log("playerctl next", ["# track ended"]),
-  );
 }
 
 if (root) start();

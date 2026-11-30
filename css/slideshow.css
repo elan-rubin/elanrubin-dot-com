@@ -9,15 +9,16 @@
 }
 
 .slides {
-  display: flex;
-  gap: var(--slide-gap);
-  transition: transform 0.6s var(--ease);
+  display: grid;
 }
 
 .capsule {
   position: relative;
   display: block;
-  flex: 0 0 100%;
+  grid-area: 1 / 1;
+  opacity: 0;
+  transform: translateX(18px);
+  pointer-events: none;
   aspect-ratio: 1058 / 496;
   overflow: hidden;
   padding: 0;
@@ -37,8 +38,20 @@
   text-decoration: none;
   cursor: pointer;
   transition:
+    opacity 0.5s var(--ease),
+    transform 0.5s var(--ease),
     border-color var(--base),
     filter var(--base);
+}
+
+.capsule.is-before {
+  transform: translateX(-18px);
+}
+
+.capsule.is-on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
 }
 
 .capsule:hover,
