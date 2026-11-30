@@ -471,7 +471,7 @@ function start(root) {
       tris.push({
         pts,
         depth: pts[0][2] + pts[1][2] + pts[2][2],
-        lit: clamp(0.12 + Math.max(light, 0) * 0.95, 0, 1),
+        lit: clamp(0.04 + Math.max(light, 0) ** 1.4 * 1.1, 0, 1),
       });
     }
     tris.sort((a, b) => a.depth - b.depth);
