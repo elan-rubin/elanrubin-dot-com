@@ -154,20 +154,6 @@
   opacity: 0.9;
 }
 
-.capsule[aria-disabled="true"] {
-  cursor: not-allowed;
-  filter: saturate(0.6) brightness(0.8);
-}
-
-.capsule[aria-disabled="true"] .capsule__ticks {
-  display: none;
-}
-
-.capsule .dnd {
-  top: 0.9rem;
-  right: 1rem;
-}
-
 .slide-nav {
   display: flex;
   align-items: center;
@@ -234,4 +220,8 @@
   width: 1.3rem;
   background: var(--accent);
   box-shadow: 0 0 8px var(--accent-glow);
+}
+
+div.capsule {
+  cursor: default;
 }

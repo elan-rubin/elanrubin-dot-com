@@ -34,6 +34,11 @@ function dragElement(elmnt) {
   const release = () => {
     if (elmnt.dataset.dragging === undefined) return;
     delete elmnt.dataset.dragging;
+    if (elmnt.pendingPos) {
+      elmnt.style.left = elmnt.pendingPos.left + "px";
+      elmnt.style.top = elmnt.pendingPos.top + "px";
+      elmnt.pendingPos = null;
+    }
     if (moved) {
       emit("move", {
         name: elmnt.querySelector(".window-title").textContent.trim(),
@@ -49,10 +54,17 @@ function dragElement(elmnt) {
   header.addEventListener("pointermove", (e) => {
     if (!header.hasPointerCapture(e.pointerId)) return;
     moved = true;
+    elmnt.dataset.placed = "";
     const maxX = window.innerWidth - elmnt.offsetWidth;
     const maxY = window.innerHeight - elmnt.offsetHeight;
-    elmnt.style.left = Math.max(0, Math.min(e.clientX - grabX, maxX)) + "px";
-    elmnt.style.top = Math.max(0, Math.min(e.clientY - grabY, maxY)) + "px";
+    const left = Math.max(0, Math.min(e.clientX - grabX, maxX));
+    const top = Math.max(0, Math.min(e.clientY - grabY, maxY));
+    if (document.documentElement.classList.contains("gl")) {
+      elmnt.pendingPos = { left, top };
+    } else {
+      elmnt.style.left = left + "px";
+      elmnt.style.top = top + "px";
+    }
   });
 }
 
@@ -315,3 +327,61 @@ document.addEventListener("click", (event) => {
 document.addEventListener("DOMContentLoaded", function () {
   syncLaunchers();
 });
+
+function arrangeWindows() {
+  const W = innerWidth;
+  const H = innerHeight;
+  const pad = 32;
+  const gap = 20;
+  const dock = document.querySelector(".app-dock");
+  const columns = [
+    ["Slideshow", "Terminal"],
+    ["Notepad", "Calculator"],
+    ["Playlist"],
+  ];
+  const widths = columns.map((names) =>
+    Math.max(
+      0,
+      ...names.map((name) => findWindowByTitle(name)?.offsetWidth ?? 0),
+    ),
+  );
+  const x2 = pad + widths[0] + pad;
+  const x3 = Math.max(
+    x2 + widths[1] + pad,
+    W - pad - Math.max(widths[2], dock?.offsetWidth ?? 0),
+  );
+  const dockBottom = dock ? dock.offsetTop + dock.offsetHeight + gap : pad;
+  const xs = [pad, x2, x3];
+  const starts = [pad, pad, dockBottom];
+
+  columns.forEach((names, column) => {
+    let y = starts[column];
+    names.forEach((name) => {
+      const win = findWindowByTitle(name);
+      if (
+        !win ||
+        win.getClientRects().length === 0 ||
+        win.dataset.placed !== undefined
+      )
+        return;
+      win.style.left = `${xs[column]}px`;
+      win.style.top = `${y}px`;
+      win.style.maxHeight = "";
+      win.style.overflowY = "";
+      if (y + win.offsetHeight > H - 12) {
+        win.style.maxHeight = `${Math.max(160, H - 12 - y)}px`;
+        win.style.overflowY = "auto";
+      }
+      y += win.offsetHeight + gap;
+    });
+  });
+  emit("move", { name: "layout", x: 0, y: 0, silent: true });
+}
+
+let arrangeTimer;
+addEventListener("resize", () => {
+  clearTimeout(arrangeTimer);
+  arrangeTimer = setTimeout(arrangeWindows, 120);
+});
+addEventListener("load", () => setTimeout(arrangeWindows, 60));
+document.addEventListener("DOMContentLoaded", arrangeWindows);

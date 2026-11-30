@@ -42,10 +42,9 @@ const SLIDES = [
   {
     kind: "mail",
     title: "Email",
-    meta: "no address yet",
+    meta: "i am always welcome for invitations to collaborate.",
     icon: "fa-solid fa-envelope",
     tint: "#2f7fd6",
-    disabled: true,
   },
 ];
 
@@ -116,7 +115,6 @@ function build(root) {
       card.target = "_blank";
       card.rel = "noopener";
     }
-    if (slide.disabled) card.setAttribute("aria-disabled", "true");
     card.innerHTML = `
       <i class="capsule__art ${slide.icon}" aria-hidden="true"></i>
       <span class="capsule__kind"><span class="dotsq"></span>${slide.kind}</span>
@@ -125,7 +123,7 @@ function build(root) {
         <span class="capsule__meta">${slide.meta}</span>
       </span>
       <span class="capsule__ticks" aria-hidden="true"></span>
-      ${slide.disabled ? '<i class="dnd" aria-hidden="true"></i>' : ""}`;
+`;
     track.append(card);
   });
 

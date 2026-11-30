@@ -1688,3 +1688,39 @@
 .gl [data-scene] .app-icon__tile::before {
   content: none;
 }
+
+.glyph {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  margin-right: 9px;
+  vertical-align: -3px;
+  color: var(--accent);
+}
+
+.lite .window,
+.lite .app-dock,
+.lite .glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgb(16 18 16 / 0.96);
+  border: var(--stroke) solid var(--line-strong);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 0.5);
+}
+
+.lite .glass::before {
+  content: none;
+}
+
+.lite .app-dock {
+  border-radius: 30px;
+}
+
+.lite .app-icon__tile {
+  border: var(--stroke) solid rgb(255 255 255 / 0.2);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
+}
+
+.lite .stage::after {
+  display: none;
+}

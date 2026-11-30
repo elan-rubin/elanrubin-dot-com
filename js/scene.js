@@ -6,29 +6,85 @@ const DEV_K = 2;
 const GLOW_RANGE = 130;
 const TILE_L = 0.37;
 const TILE_MAX_C = 0.085;
-const HOLD = 16;
-const MORPH = 7;
-const BUDGET = 1250000;
-const CONFIGS = [
-  [
-    { x: 0.64, y: 0.2, r: 0.2, k: 8, sharp: 3.2, twist: 0 },
-    { x: 0.5, y: 0.8, r: 0.17, k: 4, sharp: 1.6, twist: 0 },
-    { x: 0.93, y: 0.5, r: 0.15, k: 5, sharp: 1.2, twist: 2.6 },
-  ],
-  [
-    { x: 0.82, y: 0.78, r: 0.3, k: 6, sharp: 2.4, twist: 1.2 },
-    { x: 0.18, y: 0.52, r: 0.1, k: 4, sharp: 1.8, twist: 0 },
-    { x: 0.55, y: 0.12, r: 0.07, k: 12, sharp: 5, twist: 0 },
-    { x: 0.97, y: 0.1, r: 0.12, k: 5, sharp: 1.2, twist: 2 },
-  ],
-  [{ x: 0.52, y: 0.5, r: 0.36, k: 10, sharp: 3.8, twist: 0 }],
-  [
-    { x: 0.12, y: 0.88, r: 0.22, k: 4, sharp: 1.5, twist: 0 },
-    { x: 0.7, y: 0.6, r: 0.12, k: 8, sharp: 2.8, twist: 0.8 },
-    { x: 0.36, y: 0.1, r: 0.16, k: 5, sharp: 1.3, twist: 3 },
-    { x: 0.9, y: 0.9, r: 0.08, k: 6, sharp: 2, twist: 0 },
-  ],
+const SLOTS = [
+  {
+    fx: 0.047,
+    fy: 0.038,
+    ax: 0.38,
+    ay: 0.3,
+    px: 0.2,
+    py: 1.4,
+    sr: 0.031,
+    base: 0.17,
+    amp: 0.62,
+    T: 17,
+    ks: [
+      [8, 3.2],
+      [4, 1.6],
+      [5, 1.2],
+    ],
+    tw: [0, 0, 2.6],
+    spin: 0.05,
+  },
+  {
+    fx: 0.036,
+    fy: 0.052,
+    ax: 0.42,
+    ay: 0.34,
+    px: 2.4,
+    py: 0.3,
+    sr: 0.024,
+    base: 0.13,
+    amp: 0.7,
+    T: 13,
+    ks: [
+      [6, 2.4],
+      [12, 5],
+      [10, 3.8],
+    ],
+    tw: [1.2, 0, 0],
+    spin: -0.04,
+  },
+  {
+    fx: 0.058,
+    fy: 0.029,
+    ax: 0.35,
+    ay: 0.38,
+    px: 4.1,
+    py: 2.7,
+    sr: 0.041,
+    base: 0.2,
+    amp: 0.55,
+    T: 21,
+    ks: [
+      [5, 1.2],
+      [8, 2.8],
+      [4, 1.8],
+    ],
+    tw: [2, 0.8, 0],
+    spin: 0.03,
+  },
+  {
+    fx: 0.029,
+    fy: 0.044,
+    ax: 0.44,
+    ay: 0.28,
+    px: 5.3,
+    py: 4.2,
+    sr: 0.052,
+    base: 0.09,
+    amp: 0.8,
+    T: 11,
+    ks: [
+      [4, 1.5],
+      [6, 2],
+      [9, 3.5],
+    ],
+    tw: [0, 3, 1],
+    spin: -0.06,
+  },
 ];
+const BUDGET = 1250000;
 const KIND = { glass: 0, matte: 1, tile: 2, dock: 3 };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -90,8 +146,9 @@ uniform int uCount;
 uniform vec4 uBox[${MAX}];
 uniform vec4 uProp[${MAX}];
 uniform vec4 uTint[${MAX}];
-uniform vec4 uForm[8];
-uniform vec4 uShape[8];
+uniform vec4 uForm[4];
+uniform vec4 uShape[4];
+uniform vec4 uVar[12];
 uniform sampler2D uWeb;
 out vec4 outColor;
 
@@ -136,12 +193,16 @@ vec4 web(vec2 p, float soft) {
     + texture(uWeb, uv + vec2(0.0, o.y)) + texture(uWeb, uv - vec2(0.0, o.y))) * 0.18;
 }
 
-float starForm(vec2 p, vec2 c, float R, float k, float sharp, float twist, float phase) {
+float starForm(vec2 p, vec2 c, float R, float twist, float phase, int slot) {
   vec2 d = p - c;
   float r = length(d);
   if (r > R * 1.3) return 0.0;
   float th = atan(d.y, d.x) + phase + twist * r / R;
-  float lobe = pow(abs(cos(k * 0.5 * th)), sharp);
+  float lobe = 0.0;
+  for (int j = 0; j < 3; j++) {
+    vec4 v = uVar[slot * 3 + j];
+    lobe += v.z * pow(abs(cos(v.x * 0.5 * th)), v.y);
+  }
   float Rt = R * (0.36 + 0.64 * lobe) * (1.0 + 0.07 * sin(uTime * 0.6 + th * 3.0));
   float u = r / Rt;
   if (u >= 1.0) return 0.0;
@@ -169,9 +230,9 @@ vec3 base(vec2 p, float soft) {
   c += vec3(0.05) * dotp * (1.0 - soft * 0.6);
 
   float f = 0.0;
-  for (int k = 0; k < 8; k++) {
-    if (uShape[k].w < 0.01 || uForm[k].z < 2.0) continue;
-    f += uShape[k].w * starForm(p, uForm[k].xy, uForm[k].z, uShape[k].x, uShape[k].y, uShape[k].z, uForm[k].w);
+  for (int k = 0; k < 4; k++) {
+    if (uForm[k].z < 2.0) continue;
+    f += starForm(p, uForm[k].xy, uForm[k].z, uShape[k].x, uForm[k].w, k);
   }
   f = min(f, 1.0);
   c += vec3(0.78, 0.84, 0.8) * f * 0.5 * (1.0 - soft * 0.45);
@@ -242,6 +303,22 @@ void main() {
   outColor = vec4(col, 1.0);
 }`;
 
+function applyLite() {
+  document.documentElement.classList.remove("gl");
+  document.documentElement.classList.add("lite");
+  document.querySelectorAll(".app-icon__tile[data-tint]").forEach((el) => {
+    const t = tintsFor(el.dataset.tint);
+    el.style.background = `rgb(${t.css(t.fill)})`;
+    el.style.color = t.ink;
+  });
+  document.querySelectorAll(".window[data-tint]").forEach((el) => {
+    const t = tintsFor(el.dataset.tint);
+    el.style.setProperty("--accent", `rgb(${t.css(t.vivid)})`);
+    el.style.setProperty("--accent-glow", `rgb(${t.css(t.vivid)} / 0.38)`);
+    el.style.setProperty("--accent-soft", `rgb(${t.css(t.vivid)} / 0.14)`);
+  });
+}
+
 function compile(gl, type, source) {
   const shader = gl.createShader(type);
   gl.shaderSource(shader, source);
@@ -306,11 +383,17 @@ function start(root) {
   const canvas = document.createElement("canvas");
   canvas.className = "scene-canvas";
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
-  if (!gl) return;
+  if (!gl) {
+    applyLite();
+    return;
+  }
 
   const vs = compile(gl, gl.VERTEX_SHADER, VERT);
   const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG);
-  if (!vs || !fs) return;
+  if (!vs || !fs) {
+    applyLite();
+    return;
+  }
   const program = gl.createProgram();
   gl.attachShader(program, vs);
   gl.attachShader(program, fs);
@@ -343,6 +426,7 @@ function start(root) {
   const uTint = u("uTint");
   const uForm = u("uForm");
   const uShape = u("uShape");
+  const uVar = u("uVar");
   gl.uniform1i(u("uWeb"), 0);
 
   const texture = gl.createTexture();
@@ -451,8 +535,9 @@ function start(root) {
   const boxes = new Float32Array(MAX * 4);
   const props = new Float32Array(MAX * 4);
   const tints = new Float32Array(MAX * 4);
-  const formData = new Float32Array(32);
-  const shapeData = new Float32Array(32);
+  const formData = new Float32Array(16);
+  const shapeData = new Float32Array(16);
+  const varData = new Float32Array(48);
   const stiff = calm ? 900 : 280;
   const damp = calm ? 60 : 26;
   const sStiff = calm ? 900 : 320;
@@ -688,41 +773,36 @@ function start(root) {
   let tick = 0;
   let fastFrames = 0;
 
-  const smooth = (v) => {
-    const c = clamp(v, 0, 1);
-    return c * c * (3 - 2 * c);
-  };
-
   const shapeUniforms = (now) => {
     const t = now / 1000;
-    const period = HOLD + MORPH;
-    const i = Math.floor(t / period) % CONFIGS.length;
-    const j = (i + 1) % CONFIGS.length;
-    const ph = t % period;
-    const u = ph < HOLD ? 0 : smooth((ph - HOLD) / MORPH);
     const span = Math.min(innerWidth, innerHeight);
-    for (let slot = 0; slot < 4; slot++) {
-      const a = CONFIGS[i][slot];
-      const b = CONFIGS[j][slot];
-      const from = a ?? { ...b, r: 0 };
-      const to = b ?? { ...a, r: 0 };
-      const x =
-        from.x + (to.x - from.x) * u + 0.03 * Math.sin(t * 0.05 + slot * 2);
-      const y = from.y + (to.y - from.y) * u + 0.03 * Math.cos(t * 0.04 + slot);
-      const r = from.r + (to.r - from.r) * u;
-      const spin = t * 0.05 * (slot % 2 ? -0.7 : 1);
-      [
-        [from, a ? 1 - u : 0, 0],
-        [to, b ? u : 0, 1],
-      ].forEach(([form, weight, side]) => {
-        const n = (slot * 2 + side) * 4;
-        formData.set([x * innerWidth, y * innerHeight, r * span, spin], n);
-        shapeData.set([form.k, form.sharp, form.twist, weight], n);
+    SLOTS.forEach((slot, i) => {
+      const x = 0.5 + slot.ax * Math.sin(t * slot.fx + slot.px);
+      const y = 0.5 + slot.ay * Math.sin(t * slot.fy + slot.py);
+      const r =
+        span * slot.base * (1 + slot.amp * Math.sin(t * slot.sr + slot.px * 2));
+      const weights = slot.ks.map(
+        (_, j) =>
+          (0.5 + 0.5 * Math.cos(2 * Math.PI * (t / slot.T - j / 3))) ** 2,
+      );
+      const total = weights.reduce((a, b) => a + b, 0) || 1;
+      let twist = 0;
+      slot.ks.forEach(([k, sharp], j) => {
+        const w = weights[j] / total;
+        twist += w * slot.tw[j];
+        varData.set([k, sharp, w, 0], (i * 3 + j) * 4);
       });
-    }
+      formData.set(
+        [x * innerWidth, y * innerHeight, Math.max(r, 0), t * slot.spin],
+        i * 4,
+      );
+      shapeData.set([twist, 0, 0, 1], i * 4);
+    });
   };
 
   let lastFrame = 0;
+  let running = true;
+  let slowChecks = 0;
   const frame = (now) => {
     if (now - lastFrame < 12) {
       requestAnimationFrame(frame);
@@ -733,7 +813,25 @@ function start(root) {
     const dt = clamp(raw / 1000, 0, 1 / 40);
     last = now;
     avg = avg * 0.94 + clamp(raw, 0, 40) * 0.06;
+    if (!running) return;
     if (++tick % 20 === 0) {
+      document.documentElement.dataset.fps = String(
+        Math.round(1000 / Math.max(avg, 1)),
+      );
+      document.documentElement.dataset.q = quality.toFixed(2);
+      slowChecks = quality <= 0.55 && avg > 30 ? slowChecks + 1 : 0;
+      if (slowChecks > 8) {
+        running = false;
+        canvas.remove();
+        items.forEach((item) => {
+          item.el.style.transform = "";
+          item.el.style.opacity = "";
+          item.el.style.maskImage = "";
+          item.el.style.webkitMaskImage = "";
+        });
+        applyLite();
+        return;
+      }
       if (avg > 22.5 && quality > 0.5) {
         quality = Math.max(0.5, quality - 0.1);
         ceiling = quality;
@@ -748,6 +846,15 @@ function start(root) {
         resize();
       }
     }
+
+    items.forEach((item) => {
+      const pending = item.el.pendingPos;
+      if (pending) {
+        item.el.style.left = `${pending.left}px`;
+        item.el.style.top = `${pending.top}px`;
+        item.el.pendingPos = null;
+      }
+    });
 
     mouse.x += (mouse.tx - mouse.x) * Math.min(1, dt * 8);
     mouse.y += (mouse.ty - mouse.y) * Math.min(1, dt * 8);
@@ -954,6 +1061,7 @@ function start(root) {
     shapeUniforms(now);
     gl.uniform4fv(uForm, formData);
     gl.uniform4fv(uShape, shapeData);
+    gl.uniform4fv(uVar, varData);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     requestAnimationFrame(frame);
   };
@@ -962,4 +1070,9 @@ function start(root) {
 }
 
 const root = document.querySelector("[data-scene]");
-if (root) start(root);
+const wantLite =
+  localStorage.getItem("lite") === "1" || /[?&]lite\b/.test(location.search);
+if (root) {
+  if (wantLite) applyLite();
+  else start(root);
+}

@@ -100,7 +100,7 @@ function start() {
 
   const commands = {
     help: () => [
-      "ls  cat  date  whoami  clear  open <app>  close <app>  xdg-open <link>  playerctl",
+      "ls  cat  date  whoami  clear  open <app>  close <app>  xdg-open <link>  playerctl  perf  lite on|off",
       "apps: " + APPS.join(" "),
       "links: " + Object.keys(LINKS).join(" "),
     ],
@@ -206,6 +206,25 @@ function start() {
       }
       return ["usage: playerctl play|pause|next|previous|status"];
     },
+    perf: () => {
+      const root = document.documentElement;
+      return [
+        `${root.dataset.fps ?? "?"} fps, quality ${root.dataset.q ?? "?"}${root.classList.contains("lite") ? ", lite mode" : ""}`,
+      ];
+    },
+    lite: (args) => {
+      if (args[0] === "on" || args[0] === "off") {
+        if (args[0] === "on") localStorage.setItem("lite", "1");
+        else localStorage.removeItem("lite");
+        setTimeout(() => location.reload(), 250);
+        return [
+          args[0] === "on"
+            ? "lite mode on, reloading"
+            : "effects back on, reloading",
+        ];
+      }
+      return ["usage: lite on|off"];
+    },
     sudo: () => [
       `${USER} is not in the sudoers file.  This incident will be reported.`,
     ],
@@ -306,10 +325,6 @@ function start() {
     const link = el.closest("a[href^='http']");
     if (link) {
       log(`xdg-open ${new URL(link.href).hostname.replace(/^www\./, "")}`);
-      return;
-    }
-    if (el.closest("[aria-disabled='true']")) {
-      log("mail", ["no address yet"]);
       return;
     }
     const upgrade = el.closest(".upgrade-button");
