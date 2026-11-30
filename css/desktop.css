@@ -92,33 +92,29 @@ body {
   background: rgb(0 0 0 / 0.35);
 }
 
-.terminal-content {
-  min-height: 6rem;
-  padding: 0.6rem;
-  font-family: var(--font-mono);
-  color: var(--text-dim);
-}
-
-.terminal-commands {
-  height: 12.5rem;
+.term-dock {
+  position: fixed;
+  top: 1rem;
+  left: 2rem;
+  z-index: 5;
+  width: 30rem;
+  max-width: calc(100vw - 4rem);
+  height: 11rem;
   overflow-y: auto;
+  font-family: var(--font-mono);
   font-size: var(--text-sm);
   line-height: 1.5;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
+  color: var(--text-dim);
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.7);
+  scrollbar-width: none;
 }
 
-.terminal-line {
-  margin-bottom: 0.25rem;
-  overflow-wrap: anywhere;
-}
-
-.terminal-line::before {
-  content: "> ";
-  color: var(--accent);
+.term-dock::-webkit-scrollbar {
+  display: none;
 }
 
 .calculator {
+  width: 9rem;
   margin: 0 auto;
 }
 
